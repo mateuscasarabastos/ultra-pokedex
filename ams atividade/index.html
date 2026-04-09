@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PokéDex Ultimate - Geração & Dex</title>
+    <style>
+        /* CSS Geral */
+        body { font-family: 'Segoe UI', sans-serif; background: #1a1a1a; color: #333; margin: 0; padding-bottom: 120px; display: flex; flex-direction: column; align-items: center; }
+        
+        /* Menu de Filtros (Canto Superior Direito) */
+        .filter-menu { position: fixed; top: 10px; right: 10px; background: #e74c3c; padding: 10px; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); z-index: 100; color: white; display: flex; flex-direction: column; gap: 5px; }
+        .filter-menu select { padding: 5px; border-radius: 4px; border: none; cursor: pointer; }
+
+        /* Container Principal */
+        .pokedex { background: #ecf0f1; width: 90%; max-width: 600px; border-radius: 20px; padding: 20px; margin-top: 60px; border: 10px solid #e74c3c; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        .search-bar { display: flex; gap: 10px; margin-bottom: 15px; }
+        input[type="text"] { flex: 1; padding: 10px; border-radius: 5px; border: 1px solid #ccc; }
+        
+        #content { background: white; border-radius: 10px; padding: 15px; border: 2px solid #ddd; }
+        .header { text-align: center; text-transform: capitalize; }
+        #pokeImg { width: 150px; display: block; margin: 0 auto; }
+
+        /* Grid de Status e Habilidades */
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+        section { background: #fefefe; padding: 10px; border-radius: 8px; border: 1px solid #eee; font-size: 14px; }
+        .type-badge { display: inline-block; padding: 4px 10px; border-radius: 12px; color: white; font-size: 11px; margin: 2px; text-transform: uppercase; font-weight: bold; }
+
+        /* Tabela de Efetividade */
+        .effectiveness span { font-weight: bold; font-size: 12px; }
+
+        /* Barra Inferior (National Dex) */
+        .dex-bar { position: fixed; bottom: 0; left: 0; width: 100%; height: 100px; background: #333; display: flex; align-items: center; overflow-x: auto; white-space: nowrap; padding: 10px; box-sizing: border-box; border-top: 4px solid #e74c3c; z-index: 99; gap: 15px; }
+        .dex-item { background: #444; color: white; padding: 8px; border-radius: 8px; cursor: pointer; min-width: 120px; text-align: center; transition: 0.2s; border: 1px solid #555; }
+        .dex-item:hover { background: #e74c3c; transform: translateY(-5px); }
+        .dex-item img { width: 40px; height: 40px; display: block; margin: 0 auto; }
+
+        /* Cores dos Tipos */
+        .fire { background: #F08030; } .water { background: #6890F0; } .grass { background: #78C850; }
+        .electric { background: #F8D030; } .ice { background: #98D8D8; } .fighting { background: #C03028; }
+        .poison { background: #A040A0; } .ground { background: #E0C068; } .flying { background: #A890F0; }
+        .psychic { background: #F85888; } .bug { background: #A8B820; } .rock { background: #B8A038; }
+        .ghost { background: #705898; } .dragon { background: #7038F8; } .dark { background: #705848; }
+        .steel { background: #B8B8D0; } .fairy { background: #EE99AC; } .normal { background: #A8A878; }
+    </style>
+</head>
+<body>
+
+    <div class="filter-menu">
+        <label style="font-size: 10px; font-weight: bold;">REGIÃO / GERAÇÃO</label>
+        <select id="genSelect" onchange="loadDex()">
+            <option value="1">Geração 1 (Kanto)</option>
+            <option value="2">Geração 2 (Johto)</option>
+            <option value="3">Geração 3 (Hoenn)</option>
+            <option value="4">Geração 4 (Sinnoh)</option>
+            <option value="5">Geração 5 (Unova)</option>
+            <option value="6">Geração 6 (Kalos)</option>
+            <option value="7">Geração 7 (Alola)</option>
+            <option value="8">Geração 8 (Galar)</option>
+        </select>
+        <div style="font-size: 11px;">
+            <input type="checkbox" id="shinyToggle" onchange="refreshCurrent()"> Ver Shiny
+        </div>
+    </div>
+
+    <div class="pokedex">
+        <div class="search-bar">
+            <input type="text" id="pokeInput" placeholder="Nome ou ID...">
+            <button onclick="fetchPokemon(document.getElementById('pokeInput').value)">Buscar</button>
+        </div>
+
+        <div id="content" style="display: none;">
+            <div class="header">
+                <h2 id="pokeName"></h2>
+                <div id="types"></div>
+            </div>
+            <img id="pokeImg" src="" alt="">
+            
+            <div class="grid">
+                <section>
+                    <h3>Estatísticas</h3>
+                    <div id="stats"></div>
+                </section>
+                <section>
+                    <h3>Habilidades</h3>
+                    <div id="abilities"></div>
+                </section>
+            </div>
+
+            <section class="effectiveness">
+                <h3>Efetividade</h3>
+                <p>Recebe 2x/4x de: <span id="weak" style="color:red"></span></p>
+                <p>Imunidade: <span id="immune"></span></p>
+            </section>
+
+            <section>
+                <h3>Moveset Sugerido</h3>
+                <div id="moveset" style="font-weight: bold; font-size: 12px;"></div>
+            </section>
+        </div>
+    </div>
+
+    <div class="dex-bar" id="dexBar">
+        </div>
+
+    <script>
+        const genData = {
+            1: { start: 1, limit: 151 },
+            2: { start: 152, limit: 100 },
+            3: { start: 252, limit: 135 },
+            4: { start: 387, limit: 107 },
+            5: { start: 494, limit: 156 },
+            6: { start: 650, limit: 72 },
+            7: { start: 722, limit: 88 },
+            8: { start: 810, limit: 96 }
+        };
+
+        let currentPokemon = "bulbasaur";
+
+        // Iniciar carregando a Gen 1
+        window.onload = loadDex;
+
+        async function loadDex() {
+            const gen = document.getElementById('genSelect').value;
+            const { start, limit } = genData[gen];
+            const dexBar = document.getElementById('dexBar');
+            dexBar.innerHTML = "Carregando...";
+
+            try {
+                const resp = await fetch(`https://pokeapi.co/api/v2/pokemon?offset=${start-1}&limit=${limit}`);
+                const data = await resp.json();
+                
+                dexBar.innerHTML = "";
+                data.results.forEach((p, index) => {
+                    const id = start + index;
+                    const item = document.createElement('div');
+                    item.className = 'dex-item';
+                    item.innerHTML = `
+                        <img src="https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png">
+                        <small>#${String(id).padStart(3, '0')}</small><br>
+                        <strong>${p.name}</strong>
+                    `;
+                    item.onclick = () => fetchPokemon(p.name);
+                    dexBar.appendChild(item);
+                });
+            } catch (e) { console.error("Erro na Dex:", e); }
+        }
+
+        async function fetchPokemon(nameOrId) {
+            if(!nameOrId) return;
+            try {
+                const resp = await fetch(`https://pokeapi.co/api/v2/pokemon/${nameOrId.toLowerCase()}`);
+                const data = await resp.json();
+                currentPokemon = data.name;
+                renderData(data);
+            } catch (e) { alert("Pokémon não encontrado!"); }
+        }
+
+        function refreshCurrent() {
+            fetchPokemon(currentPokemon);
+        }
+
+        async function renderData(data) {
+            document.getElementById('content').style.display = "block";
+            const isShiny = document.getElementById('shinyToggle').checked;
+            
+            document.getElementById('pokeName').innerText = `#${data.id} ${data.name}`;
+            document.getElementById('pokeImg').src = isShiny ? data.sprites.front_shiny : data.sprites.front_default;
+
+            // Tipos
+            document.getElementById('types').innerHTML = data.types.map(t => 
+                `<span class="type-badge ${t.type.name}">${t.type.name}</span>`).join('');
+
+            // Status
+            document.getElementById('stats').innerHTML = data.stats.map(s => 
+                `<div>${s.stat.name.toUpperCase()}: ${s.base_stat}</div>`).join('');
+
+            // Habilidades com Alerta
+            const abDiv = document.getElementById('abilities');
+            abDiv.innerHTML = '';
+            for(const a of data.abilities) {
+                const btn = document.createElement('button');
+                btn.className = 'type-badge normal'; // Reaproveitando estilo
+                btn.style.cursor = 'help';
+                btn.innerText = a.ability.name;
+                btn.onclick = async () => {
+                    const r = await fetch(a.ability.url);
+                    const d = await r.json();
+                    const txt = d.effect_entries.find(e => e.language.name === 'en')?.short_effect;
+                    alert(txt);
+                };
+                abDiv.appendChild(btn);
+            }
+
+            // Efetividade Simples
+            calculateWeakness(data.types);
+
+            // Moveset
+            document.getElementById('moveset').innerHTML = data.moves.slice(0, 4)
+                .map(m => `• ${m.move.name.replace('-', ' ')}`).join(' | ');
+        }
+
+        async function calculateWeakness(types) {
+            let mults = {};
+            for(const t of types) {
+                const r = await fetch(t.type.url);
+                const d = await r.json();
+                d.damage_relations.double_damage_from.forEach(x => mults[x.name] = (mults[x.name] || 1) * 2);
+                d.damage_relations.half_damage_from.forEach(x => mults[x.name] = (mults[x.name] || 1) * 0.5);
+                d.damage_relations.no_damage_from.forEach(x => mults[x.name] = 0);
+            }
+            let w = [], i = [];
+            for(const k in mults) {
+                if(mults[k] > 1) w.push(k);
+                if(mults[k] === 0) i.push(k);
+            }
+            document.getElementById('weak').innerText = w.join(', ') || "Nenhuma";
+            document.getElementById('immune').innerText = i.join(', ') || "Nenhuma";
+        }
+    </script>
+</body>
+</html>
